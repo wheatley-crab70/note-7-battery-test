@@ -448,12 +448,71 @@
   let soundEnabled = true;
   let lastBeepTime = 0;
 
+  // Continuous pressurized hissing audio nodes
+  let hissSource = null;
+  let hissFilter = null;
+  let hissGain = null;
+
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) audioCtx = new AC();
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function startHiss() {
+    if (!soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx || hissSource) return;
+
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    hissSource = audioCtx.createBufferSource();
+    hissSource.buffer = buffer;
+    hissSource.loop = true;
+
+    hissFilter = audioCtx.createBiquadFilter();
+    hissFilter.type = 'bandpass';
+    hissFilter.frequency.value = 2400;
+    hissFilter.Q.value = 1.4;
+
+    hissGain = audioCtx.createGain();
+    hissGain.gain.value = 0.001;
+
+    hissSource.connect(hissFilter);
+    hissFilter.connect(hissGain);
+    hissGain.connect(audioCtx.destination);
+    hissSource.start();
+  }
+
+  function updateHiss(intensity) {
+    if (!soundEnabled || state.paused || state.exploded || intensity <= 0) {
+      stopHiss();
+      return;
+    }
+    if (!hissSource) startHiss();
+    if (!audioCtx || !hissGain || !hissFilter) return;
+
+    const clamped = Math.min(1, Math.max(0, intensity));
+    const now = audioCtx.currentTime;
+    // Pitch and volume rise sharply right before the 142°C rupture threshold
+    hissFilter.frequency.setTargetAtTime(2000 + clamped * 2400, now, 0.08);
+    hissGain.gain.setTargetAtTime(0.03 + clamped * 0.22, now, 0.08);
+  }
+
+  function stopHiss() {
+    if (hissSource) {
+      try { hissSource.stop(); hissSource.disconnect(); } catch (e) {}
+      hissSource = null;
+    }
+    if (hissFilter) { try { hissFilter.disconnect(); } catch (e) {} hissFilter = null; }
+    if (hissGain) { try { hissGain.disconnect(); } catch (e) {} hissGain = null; }
   }
 
   function playWarningBeep(high) {
@@ -474,6 +533,7 @@
   }
 
   function playExplosionSound() {
+    stopHiss();
     if (!soundEnabled) return;
     ensureAudio();
     if (!audioCtx) return;
@@ -616,6 +676,7 @@
   let missionFinished = false;
 
   function resetState(toSandbox = false) {
+    stopHiss();
     if (toSandbox) activeMissionKey = 'sandbox';
     missionFinished = false;
     state = {
@@ -687,23 +748,32 @@
   }
 
   function spawnParticle(x, y, type) {
-    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
-    const speed = type === 'flame' ? 1.8 + Math.random() * 3.5 : 0.7 + Math.random() * 1.8;
+    const angle = type === 'hiss'
+      ? -Math.PI / 2 + (Math.random() - 0.5) * 0.55
+      : -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+    const speed = type === 'flame'
+      ? 1.8 + Math.random() * 3.5
+      : type === 'hiss'
+        ? 3.2 + Math.random() * 2.8
+        : 0.7 + Math.random() * 1.8;
     particles.push({
-      x: x + (Math.random() - 0.5) * 35,
-      y: y + (Math.random() - 0.5) * 20,
+      x: x + (Math.random() - 0.5) * (type === 'hiss' ? 14 : 35),
+      y: y + (Math.random() - 0.5) * (type === 'hiss' ? 10 : 20),
       vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - (type === 'smoke' ? 0.6 : 0.2),
-      size: type === 'flame' ? 8 + Math.random() * 12 : 12 + Math.random() * 18,
-      alpha: type === 'flame' ? 0.92 : 0.65,
+      vy: Math.sin(angle) * speed - (type === 'smoke' ? 0.6 : type === 'hiss' ? 1.2 : 0.2),
+      size: type === 'flame' ? 8 + Math.random() * 12 : type === 'hiss' ? 6 + Math.random() * 9 : 12 + Math.random() * 18,
+      alpha: type === 'flame' ? 0.92 : type === 'hiss' ? 0.75 : 0.65,
       life: 1,
-      decay: type === 'flame' ? 0.035 + Math.random() * 0.02 : 0.008 + Math.random() * 0.008,
+      decay: type === 'flame' ? 0.035 + Math.random() * 0.02 : type === 'hiss' ? 0.022 + Math.random() * 0.015 : 0.008 + Math.random() * 0.008,
       type
     });
   }
 
   function stepPhysics(dt) {
-    if (state.paused) return;
+    if (state.paused) {
+      stopHiss();
+      return;
+    }
     const effDt = state.slowMo ? dt * 0.25 : dt;
     state.time += effDt;
 
@@ -747,14 +817,28 @@
 
       state.nearMissSmoke = (state.batTemp >= 108 && state.batTemp < 142);
 
+      // Update pressurized hissing & dense smoke before explosion
+      if (state.nearMissSmoke) {
+        const ventIntensity = Math.min(1, (state.batTemp - 108) / (142 - 108));
+        updateHiss(ventIntensity);
+
+        // Darker rolling smoke plumes
+        if (Math.random() < 0.55 + ventIntensity * 0.45) {
+          spawnParticle(260, 290, 'smoke');
+          spawnParticle(790, 290, 'smoke');
+        }
+        // High-velocity pressurized white/gray vapor jet
+        if (Math.random() < 0.35 + ventIntensity * 0.65) {
+          spawnParticle(278, 222, 'hiss');
+          spawnParticle(802, 232, 'hiss');
+        }
+      } else {
+        stopHiss();
+      }
+
       if (state.batTemp >= 88 && state.time - lastBeepTime > (state.batTemp > 115 ? 0.45 : 1.1)) {
         lastBeepTime = state.time;
         playWarningBeep(state.batTemp > 115);
-      }
-
-      if (state.nearMissSmoke && Math.random() < 0.65) {
-        spawnParticle(260, 290, 'smoke');
-        spawnParticle(790, 290, 'smoke');
       }
 
       if (state.batTemp >= 142 || state.swell >= 100) {
@@ -766,6 +850,7 @@
         for (let i = 0; i < 45; i++) spawnParticle(790, 290, i % 2 === 0 ? 'flame' : 'smoke');
       }
     } else {
+      stopHiss();
       state.explodeProgress = Math.min(1, state.explodeProgress + effDt * 1.4);
       if (Math.random() < 0.7) spawnParticle(260, 290, 'smoke');
       if (Math.random() < 0.25) spawnParticle(260, 295, 'flame');
@@ -776,7 +861,7 @@
       const p = particles[i];
       p.x += p.vx * (state.slowMo ? 0.35 : 1);
       p.y += p.vy * (state.slowMo ? 0.35 : 1);
-      p.size += (p.type === 'smoke' ? 0.35 : -0.15);
+      p.size += (p.type === 'smoke' ? 0.35 : p.type === 'hiss' ? 0.28 : -0.15);
       p.life -= p.decay * (state.slowMo ? 0.35 : 1);
       if (p.life <= 0 || p.size <= 1) particles.splice(i, 1);
     }
@@ -786,6 +871,7 @@
       if (res.done) {
         missionFinished = true;
         state.paused = true;
+        stopHiss();
         showMissionResult(res.win, res.reason);
       } else {
         const hud = document.getElementById('missionHud');
@@ -1017,7 +1103,7 @@
       ctx.fillText(crit ? 'CRITICAL THERMAL WARNING' : 'DEVICE OVERHEATING', 82, -84);
       ctx.font = '11px system-ui, sans-serif';
       ctx.fillStyle = '#fde68a';
-      ctx.fillText(crit ? 'Battery venting imminent! Unplug now.' : 'Display adhesive lifting from gas pressure.', 82, -62);
+      ctx.fillText(crit ? 'Battery venting & hissing! Unplug now.' : 'Display adhesive lifting from gas pressure.', 82, -62);
       ctx.textAlign = 'center';
     }
 
@@ -1032,6 +1118,11 @@
         fGrad.addColorStop(0.45, '#f97316');
         fGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
         ctx.fillStyle = fGrad;
+      } else if (p.type === 'hiss') {
+        const hGrad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.size);
+        hGrad.addColorStop(0, 'rgba(241, 245, 249, 0.9)');
+        hGrad.addColorStop(1, 'rgba(148, 163, 184, 0)');
+        ctx.fillStyle = hGrad;
       } else {
         ctx.fillStyle = '#64748b';
       }
@@ -1051,7 +1142,7 @@
       stOut.textContent = 'RUPTURED';
       stOut.style.color = 'var(--danger)';
     } else if (state.nearMissSmoke) {
-      stOut.textContent = 'VENTING SMOKE';
+      stOut.textContent = 'VENTING / HISSING';
       stOut.style.color = 'var(--warn)';
     } else if (state.batTemp >= 70) {
       stOut.textContent = 'ELEVATED';
@@ -1148,12 +1239,14 @@
 
   document.getElementById('playPauseBtn').addEventListener('click', () => {
     state.paused = !state.paused;
+    if (state.paused) stopHiss();
     syncUI();
   });
 
   document.getElementById('timelineSlider').addEventListener('input', (e) => {
     const idx = Number(e.target.value);
     if (history[idx]) {
+      stopHiss();
       state = { ...history[idx], paused: true };
       history = history.slice(0, idx + 1);
       syncUI();
@@ -1163,6 +1256,7 @@
 
   document.getElementById('soundBtn').addEventListener('click', (e) => {
     soundEnabled = !soundEnabled;
+    if (!soundEnabled) stopHiss();
     e.target.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
   });
 
@@ -1185,6 +1279,7 @@
     if (!m) return;
     m.setup();
     state.paused = true;
+    stopHiss();
     syncUI();
     document.getElementById('missionTitle').textContent = m.title;
     document.getElementById('missionDesc').textContent = m.desc;
@@ -1221,6 +1316,7 @@
   const eduModal = document.getElementById('eduModal');
   document.getElementById('eduModalBtn').addEventListener('click', () => {
     state.paused = true;
+    stopHiss();
     syncUI();
     eduModal.classList.add('open');
   });
