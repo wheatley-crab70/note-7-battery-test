@@ -444,6 +444,62 @@
   const gCanvas = document.getElementById('graphCanvas');
   const gCtx = gCanvas.getContext('2d');
 
+  // Procedural offscreen textures generated once for high realism & zero external assets
+  const metalPattern = (() => {
+    const c = document.createElement('canvas');
+    c.width = 96; c.height = 96;
+    const x = c.getContext('2d');
+    x.fillStyle = '#243044';
+    x.fillRect(0, 0, 96, 96);
+    for (let y = 0; y < 96; y++) {
+      const v = 30 + Math.floor(Math.random() * 28);
+      x.fillStyle = `rgba(${v + 20}, ${v + 30}, ${v + 48}, 0.22)`;
+      x.fillRect(0, y, 96, 1);
+    }
+    for (let i = 0; i < 180; i++) {
+      x.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
+      x.fillRect(Math.random() * 96, Math.random() * 96, 1 + Math.random() * 14, 1);
+    }
+    return ctx.createPattern(c, 'repeat');
+  })();
+
+  const foilPattern = (() => {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const x = c.getContext('2d');
+    x.clearRect(0, 0, 128, 128);
+    // Fine crinkled aluminum pouch grain
+    for (let i = 0; i < 650; i++) {
+      const px = Math.random() * 128;
+      const py = Math.random() * 128;
+      x.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+      x.fillRect(px, py, 2 + Math.random() * 6, 1 + Math.random() * 3);
+    }
+    x.strokeStyle = 'rgba(255,255,255,0.045)';
+    x.lineWidth = 1;
+    for (let i = 0; i < 14; i++) {
+      x.beginPath();
+      const sx = Math.random() * 128, sy = Math.random() * 128;
+      x.moveTo(sx, sy);
+      x.lineTo(sx + (Math.random() - 0.5) * 44, sy + (Math.random() - 0.5) * 32);
+      x.stroke();
+    }
+    return ctx.createPattern(c, 'repeat');
+  })();
+
+  const pcbPattern = (() => {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0c3b2c';
+    x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 240; i++) {
+      x.fillStyle = Math.random() > 0.5 ? 'rgba(16, 185, 129, 0.05)' : 'rgba(0, 0, 0, 0.1)';
+      x.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+    }
+    return ctx.createPattern(c, 'repeat');
+  })();
+
   let audioCtx = null;
   let soundEnabled = true;
   let lastBeepTime = 0;
@@ -501,7 +557,6 @@
 
     const clamped = Math.min(1, Math.max(0, intensity));
     const now = audioCtx.currentTime;
-    // Pitch and volume rise sharply right before the 142°C rupture threshold
     hissFilter.frequency.setTargetAtTime(2000 + clamped * 2400, now, 0.08);
     hissGain.gain.setTargetAtTime(0.03 + clamped * 0.22, now, 0.08);
   }
@@ -817,17 +872,13 @@
 
       state.nearMissSmoke = (state.batTemp >= 108 && state.batTemp < 142);
 
-      // Update pressurized hissing & dense smoke before explosion
       if (state.nearMissSmoke) {
         const ventIntensity = Math.min(1, (state.batTemp - 108) / (142 - 108));
         updateHiss(ventIntensity);
-
-        // Darker rolling smoke plumes
         if (Math.random() < 0.55 + ventIntensity * 0.45) {
           spawnParticle(260, 290, 'smoke');
           spawnParticle(790, 290, 'smoke');
         }
-        // High-velocity pressurized white/gray vapor jet
         if (Math.random() < 0.35 + ventIntensity * 0.65) {
           spawnParticle(278, 222, 'hiss');
           spawnParticle(802, 232, 'hiss');
@@ -896,10 +947,27 @@
     c.roundRect(x, y, w, h, r);
   }
 
+  function drawScrew(c, x, y) {
+    c.save();
+    c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2);
+    c.fillStyle = '#94a3b8'; c.fill();
+    c.strokeStyle = '#334155'; c.lineWidth = 0.8; c.stroke();
+    c.strokeStyle = '#1e293b'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x - 1.8, y); c.lineTo(x + 1.8, y); c.stroke();
+    c.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+    // Subtle lab workbench vignette
+    const bgGrad = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, 120, canvas.width / 2, canvas.height / 2, 700);
+    bgGrad.addColorStop(0, '#0f1624');
+    bgGrad.addColorStop(1, '#070a10');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
     ctx.lineWidth = 1;
     for (let x = 0; x < canvas.width; x += 36) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
@@ -916,32 +984,65 @@
 
     const exp = state.explodeProgress;
     const shake = state.exploded && exp < 0.5 ? (Math.random() - 0.5) * 10 : 0;
+
+    // --- LEFT VIEW: INTERNAL CUTAWAY ---
     ctx.save();
     ctx.translate(260 + shake, 260);
 
-    ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 4;
+    // Soft drop shadow beneath chassis
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = metalPattern;
     drawRoundedRect(ctx, -115, -195, 230, 390, 26);
     ctx.fill();
+    ctx.restore();
+
+    // Chamfered anodized aluminum outer bezel
+    const bezelGrad = ctx.createLinearGradient(-115, -195, 115, 195);
+    bezelGrad.addColorStop(0, '#94a3b8');
+    bezelGrad.addColorStop(0.25, '#475569');
+    bezelGrad.addColorStop(0.5, '#cbd5e1');
+    bezelGrad.addColorStop(0.8, '#334155');
+    bezelGrad.addColorStop(1, '#64748b');
+    ctx.strokeStyle = bezelGrad;
+    ctx.lineWidth = 4.5;
+    drawRoundedRect(ctx, -115, -195, 230, 390, 26);
     ctx.stroke();
 
-    ctx.fillStyle = '#0c1320';
+    // Recessed dark internal midframe bay
+    const bayGrad = ctx.createLinearGradient(0, -185, 0, 185);
+    bayGrad.addColorStop(0, '#090d16');
+    bayGrad.addColorStop(0.5, '#111827');
+    bayGrad.addColorStop(1, '#080c14');
+    ctx.fillStyle = bayGrad;
     drawRoundedRect(ctx, -103, -183, 206, 366, 18);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(148,163,184,0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
+    // Corner mounting screws
+    drawScrew(ctx, -92, -172);
+    drawScrew(ctx, 92, -172);
+    drawScrew(ctx, -92, 172);
+    drawScrew(ctx, 92, 172);
+
+    // Upper Motherboard (PCB)
     ctx.save();
     ctx.translate(-exp * 28, -exp * 32);
     ctx.rotate(-exp * 0.14);
-    ctx.fillStyle = '#0f3d2e';
+    ctx.fillStyle = pcbPattern;
     ctx.strokeStyle = '#10b981';
     ctx.lineWidth = 1.5;
     drawRoundedRect(ctx, -95, -174, 190, 92, 8);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
-    ctx.lineWidth = 1;
+    // Copper / Gold-plated routing traces
+    ctx.strokeStyle = 'rgba(217, 175, 85, 0.42)';
+    ctx.lineWidth = 1.2;
     for (let i = -80; i <= 80; i += 14) {
       ctx.beginPath();
       ctx.moveTo(i, -168);
@@ -949,69 +1050,154 @@
       ctx.lineTo(i, -90);
       ctx.stroke();
     }
+    // SMD pads
+    ctx.fillStyle = '#d4af37';
+    for (let px = -86; px <= 80; px += 12) {
+      ctx.fillRect(px, -170, 3, 2);
+      ctx.fillRect(px + 4, -88, 3, 2);
+    }
 
+    // Metallic CPU/SoC RF Shield with thermal glow
     const cpuGlow = Math.min(1, Math.max(0, (state.cpuTemp - 35) / 85));
-    ctx.fillStyle = `rgb(${45 + cpuGlow * 200}, ${55 - cpuGlow * 25}, ${72 - cpuGlow * 45})`;
+    const cpuGrad = ctx.createLinearGradient(-68, -155, -10, -107);
+    cpuGrad.addColorStop(0, `rgb(${75 + cpuGlow * 175}, ${82 - cpuGlow * 30}, ${96 - cpuGlow * 55})`);
+    cpuGrad.addColorStop(0.5, `rgb(${48 + cpuGlow * 195}, ${55 - cpuGlow * 28}, ${70 - cpuGlow * 50})`);
+    cpuGrad.addColorStop(1, `rgb(${30 + cpuGlow * 165}, ${36 - cpuGlow * 20}, ${48 - cpuGlow * 35})`);
+    ctx.fillStyle = cpuGrad;
     drawRoundedRect(ctx, -68, -155, 58, 48, 5);
     ctx.fill();
-    ctx.strokeStyle = '#94a3b8';
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.2;
     ctx.strokeRect(-68, -155, 58, 48);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
     ctx.font = 'bold 10px monospace';
     ctx.fillText('CPU/SoC', -39, -128);
 
+    // Multi-ring Rear Camera Module
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(28, -162, 42, 42);
-    ctx.beginPath(); ctx.arc(49, -141, 13, 0, Math.PI * 2); ctx.fillStyle = '#090d16'; ctx.fill();
-    ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+    drawRoundedRect(ctx, 26, -164, 46, 46, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(49, -141, 15, 0, Math.PI * 2);
+    ctx.fillStyle = '#090d16'; ctx.fill();
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 2; ctx.stroke();
+    const lensGrad = ctx.createRadialGradient(45, -145, 2, 49, -141, 11);
+    lensGrad.addColorStop(0, '#38bdf8');
+    lensGrad.addColorStop(0.4, '#1e3a8a');
+    lensGrad.addColorStop(1, '#020617');
+    ctx.beginPath(); ctx.arc(49, -141, 9.5, 0, Math.PI * 2);
+    ctx.fillStyle = lensGrad; ctx.fill();
+    ctx.beginPath(); ctx.arc(46, -144, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fill();
 
-    ctx.fillStyle = '#d97706';
+    // Ribbon Cable Connectors & Gold Pins
+    ctx.fillStyle = '#b45309';
     ctx.fillRect(-15, -96, 18, 22);
     ctx.fillRect(22, -96, 14, 22);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-13, -94, 14, 3);
+    ctx.fillRect(24, -94, 10, 3);
     ctx.restore();
 
+    // Lower USB-C Sub-PCB
     ctx.save();
     ctx.translate(exp * 18, exp * 26);
-    ctx.fillStyle = '#0f3d2e';
+    ctx.fillStyle = pcbPattern;
     drawRoundedRect(ctx, -95, 128, 190, 46, 6);
     ctx.fill();
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(-18, 165, 36, 18);
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // USB-C metal shield housing
+    const portGrad = ctx.createLinearGradient(-18, 165, 18, 165);
+    portGrad.addColorStop(0, '#64748b');
+    portGrad.addColorStop(0.5, '#cbd5e1');
+    portGrad.addColorStop(1, '#475569');
+    ctx.fillStyle = portGrad;
+    drawRoundedRect(ctx, -18, 164, 36, 19, 3);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(-12, 169, 24, 9);
     ctx.restore();
 
+    // Expanding Li-Ion Foil Pouch Cell
     const swellScale = 1 + (state.swell / 100) * 0.16 + exp * 0.25;
     ctx.save();
     ctx.scale(swellScale, swellScale);
     const heatRatio = Math.min(1, Math.max(0, (state.batTemp - 35) / 105));
-    const grad = ctx.createLinearGradient(-75, -70, 75, 115);
-    grad.addColorStop(0, `rgb(${45 + heatRatio * 195}, ${55 - heatRatio * 20}, ${68 - heatRatio * 40})`);
-    grad.addColorStop(1, `rgb(${30 + heatRatio * 170}, ${38 - heatRatio * 15}, ${48 - heatRatio * 30})`);
-    ctx.fillStyle = grad;
-    drawRoundedRect(ctx, -78, -72, 156, 186, 10);
+
+    // Crimped silver outer seam flange
+    ctx.fillStyle = '#334155';
+    drawRoundedRect(ctx, -83, -76, 166, 194, 11);
     ctx.fill();
+
+    // Main pouch metallic gradient
+    const grad = ctx.createLinearGradient(-78, -72, 78, 114);
+    grad.addColorStop(0, `rgb(${78 + heatRatio * 165}, ${88 - heatRatio * 42}, ${104 - heatRatio * 68})`);
+    grad.addColorStop(0.32, `rgb(${54 + heatRatio * 175}, ${62 - heatRatio * 34}, ${76 - heatRatio * 52})`);
+    grad.addColorStop(0.55, `rgb(${92 + heatRatio * 145}, ${102 - heatRatio * 48}, ${118 - heatRatio * 74})`);
+    grad.addColorStop(1, `rgb(${32 + heatRatio * 165}, ${38 - heatRatio * 22}, ${48 - heatRatio * 36})`);
+    ctx.fillStyle = grad;
+    drawRoundedRect(ctx, -78, -72, 156, 186, 9);
+    ctx.fill();
+
+    // Overlay crinkled aluminum foil grain
+    ctx.save();
+    drawRoundedRect(ctx, -78, -72, 156, 186, 9);
+    ctx.clip();
+    ctx.fillStyle = foilPattern;
+    ctx.fillRect(-78, -72, 156, 186);
+
+    // Subtle specular pillow highlight as gas swells the pouch
+    const pillowAlpha = 0.08 + (state.swell / 100) * 0.24;
+    const pGrad = ctx.createRadialGradient(-18, -10, 8, 0, 10, 96);
+    pGrad.addColorStop(0, `rgba(255,255,255,${pillowAlpha})`);
+    pGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(-78, -72, 156, 186);
+    ctx.restore();
+
     ctx.strokeStyle = heatRatio > 0.65 ? '#ef4444' : '#94a3b8';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
+    drawRoundedRect(ctx, -78, -72, 156, 186, 9);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    // Yellow Kapton insulation tape strips at battery top terminals
+    ctx.fillStyle = 'rgba(234, 179, 8, 0.72)';
+    ctx.fillRect(-52, -74, 34, 10);
+    ctx.fillRect(16, -74, 38, 10);
+
+    // Embossed battery markings
+    ctx.fillStyle = 'rgba(255,255,255,0.86)';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText('Li-Ion 3500 mAh', 0, 5);
     ctx.font = '11px monospace';
     ctx.fillText(`${state.batTemp.toFixed(1)}°C | ${state.swell.toFixed(0)}% Swell`, 0, 26);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.font = '9px monospace';
+    ctx.fillText('3.85V  13.48Wh  NOMINAL', 0, 42);
     if (state.tightTolerance) {
       ctx.fillStyle = '#fbbf24';
-      ctx.font = '10px sans-serif';
-      ctx.fillText('Tight Corner Clearance', 0, 48);
+      ctx.font = 'bold 9.5px sans-serif';
+      ctx.fillText('Tight Corner Clearance', 0, 58);
     }
 
+    // Scorch mark during venting / explosion
     if (state.exploded || state.nearMissSmoke) {
-      ctx.fillStyle = 'rgba(10, 10, 12, 0.82)';
+      const sGrad = ctx.createRadialGradient(24, -22, 6, 24, -22, 46 + exp * 28);
+      sGrad.addColorStop(0, 'rgba(5, 5, 6, 0.95)');
+      sGrad.addColorStop(0.55, 'rgba(28, 18, 14, 0.78)');
+      sGrad.addColorStop(1, 'rgba(10, 10, 12, 0)');
+      ctx.fillStyle = sGrad;
       ctx.beginPath();
-      ctx.ellipse(24, -22, 34 + exp * 25, 44 + exp * 25, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(24, -22, 38 + exp * 28, 48 + exp * 28, 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
+    // Optional IR thermal overlay
     if (state.irMode) {
       const irGrad = ctx.createRadialGradient(0, -30, 12, 0, 0, 185);
       irGrad.addColorStop(0, `rgba(255, 60, 0, ${0.25 + heatRatio * 0.55})`);
@@ -1024,35 +1210,53 @@
 
     ctx.restore();
 
+    // --- DRAGGABLE USB-C CABLE ---
     if (state.plugged) {
       cable.x = portTarget.x;
       cable.y = portTarget.y;
     }
-    ctx.strokeStyle = state.plugged ? '#38bdf8' : '#64748b';
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = state.plugged ? '#0ea5e9' : '#475569';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(cable.x, cable.y + 24);
     ctx.quadraticCurveTo(cable.x, 575, cable.x + 65, 580);
     ctx.stroke();
 
-    ctx.fillStyle = state.plugged ? '#38bdf8' : '#cbd5e1';
+    const plugGrad = ctx.createLinearGradient(cable.x - 14, cable.y, cable.x + 14, cable.y);
+    plugGrad.addColorStop(0, state.plugged ? '#0284c7' : '#94a3b8');
+    plugGrad.addColorStop(0.5, state.plugged ? '#7dd3fc' : '#e2e8f0');
+    plugGrad.addColorStop(1, state.plugged ? '#0369a1' : '#64748b');
+    ctx.fillStyle = plugGrad;
     drawRoundedRect(ctx, cable.x - 14, cable.y, 28, 30, 4);
     ctx.fill();
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(cable.x - 8, cable.y - 10, 16, 10);
 
+    // --- RIGHT VIEW: SIDE PROFILE ---
     ctx.save();
     ctx.translate(790, 265);
 
-    ctx.fillStyle = state.xrayMode ? 'rgba(30, 41, 59, 0.45)' : '#1e293b';
-    ctx.strokeStyle = '#64748b';
+    ctx.fillStyle = state.xrayMode ? 'rgba(30, 41, 59, 0.42)' : metalPattern;
+    ctx.strokeStyle = bezelGrad;
     ctx.lineWidth = 3;
     drawRoundedRect(ctx, -26, -185, 34, 370, 12);
     ctx.fill();
     ctx.stroke();
 
+    // Expanding Foil Pouch in Profile
     const pouchBulge = (state.swell / 100) * 34 + exp * 28;
-    ctx.fillStyle = state.batTemp > 95 ? '#ef4444' : '#f59e0b';
+    const sideBatGrad = ctx.createLinearGradient(-12, 0, 14 + pouchBulge * 1.45, 0);
+    if (state.batTemp > 95) {
+      sideBatGrad.addColorStop(0, '#7f1d1d');
+      sideBatGrad.addColorStop(0.6, '#ef4444');
+      sideBatGrad.addColorStop(1, '#fca5a5');
+    } else {
+      sideBatGrad.addColorStop(0, '#78350f');
+      sideBatGrad.addColorStop(0.6, '#f59e0b');
+      sideBatGrad.addColorStop(1, '#fde68a');
+    }
+    ctx.fillStyle = sideBatGrad;
     ctx.beginPath();
     ctx.moveTo(-12, -80);
     ctx.quadraticCurveTo(14 + pouchBulge * 1.45, 15, -12, 110);
@@ -1068,19 +1272,28 @@
       ctx.fillText(`Internal Bulge: +${(pouchBulge * 0.18).toFixed(1)} mm`, 85, 15);
     }
 
+    // OLED Display Assembly with specular glass reflection
     const screenLift = pouchBulge * 0.95 + exp * 48;
     ctx.save();
     ctx.translate(10 + screenLift, 0);
     ctx.rotate(exp * 0.24 + (pouchBulge * 0.002));
-    ctx.fillStyle = state.xrayMode ? 'rgba(56, 189, 248, 0.25)' : '#0f172a';
+    const glassGrad = ctx.createLinearGradient(0, -182, 12, 182);
+    glassGrad.addColorStop(0, state.xrayMode ? 'rgba(56, 189, 248, 0.35)' : '#1e293b');
+    glassGrad.addColorStop(0.5, state.xrayMode ? 'rgba(186, 230, 253, 0.45)' : '#0f172a');
+    glassGrad.addColorStop(1, state.xrayMode ? 'rgba(56, 189, 248, 0.25)' : '#020617');
+    ctx.fillStyle = glassGrad;
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     drawRoundedRect(ctx, 0, -182, 12, 364, 5);
     ctx.fill();
     ctx.stroke();
 
+    // Fine glass edge highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(2, -172, 2, 344);
+
     if (state.swell > 55 || state.exploded) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(6, -30); ctx.lineTo(12, 5); ctx.lineTo(2, 42); ctx.lineTo(11, 85);
@@ -1088,6 +1301,7 @@
     }
     ctx.restore();
 
+    // On-screen warning banner
     if (state.batTemp >= 65) {
       const crit = state.batTemp >= 105;
       ctx.fillStyle = crit ? 'rgba(127, 29, 29, 0.92)' : 'rgba(120, 53, 15, 0.92)';
@@ -1109,6 +1323,7 @@
 
     ctx.restore();
 
+    // Particles (flames, dark smoke, white pressurized vapor)
     for (const p of particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life * p.alpha);
