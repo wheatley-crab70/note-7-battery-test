@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Interactive educational simulation exploring lithium-ion battery thermal runaway, pouch swelling, and the Galaxy Note 7 battery engineering defects.">
+<title>Battery Safety Engineer: Thermal Runaway &amp; Note 7 Lab</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131a27;
+    --panel-alt: #192234;
+    --border: #28354d;
+    --text: #e6edf7;
+    --muted: #8fa3bf;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --safe: #22c55e;
+  }
+  * { box-sizing: border-box; user-select: none; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 1.15rem;
+    margin: 0;
+    letter-spacing: 0.3px;
+  }
+  .badge {
+    font-size: 0.72rem;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    font-weight: 600;
+  }
+  .top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  button, select {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: 0.15s ease;
+    font-weight: 500;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.danger-btn {
+    border-color: rgba(239, 68, 68, 0.5);
+    color: #fca5a5;
+  }
+  button.danger-btn:hover { background: rgba(239, 68, 68, 0.2); }
+  button.primary-btn {
+    background: var(--accent);
+    color: #06101d;
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  button.primary-btn:hover { filter: brightness(1.08); }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 14px;
+    padding: 14px 20px;
+    flex: 1;
+  }
+  @media (max-width: 1024px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+  .stage-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .canvas-card {
+    position: relative;
+    background: #080c13;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  canvas#simCanvas {
+    width: 100%;
+    height: 490px;
+    display: block;
+    cursor: grab;
+  }
+  canvas#simCanvas:active { cursor: grabbing; }
+
+  .hud-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    font-size: 0.85rem;
+  }
+  .telemetry-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .pill {
+    background: var(--panel-alt);
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill span { color: var(--muted); font-size: 0.78rem; margin-right: 4px; }
+
+  .timeline-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .timeline-bar input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  .graph-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+  }
+  .graph-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  canvas#graphCanvas {
+    width: 100%;
+    height: 110px;
+    display: block;
+    background: #090e17;
+    border-radius: 6px;
+  }
+
+  .controls-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .control-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .control-box h3 {
+    margin: 0 0 10px 0;
+    font-size: 0.88rem;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+  }
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+  }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .diag-readout {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #090e17;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .mission-hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(11, 15, 23, 0.88);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+    display: none;
+    z-index: 5;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 14, 0.78);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 22px 24px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    user-select: text;
+  }
+  .modal-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .modal-top h2 { margin: 0; font-size: 1.2rem; }
+  .modal-section {
+    margin-bottom: 14px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .modal-section h4 {
+    margin: 0 0 6px 0;
+    color: var(--accent);
+    font-size: 0.95rem;
+  }
+  .modal-section p, .modal-section li {
+    margin: 4px 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #d6e1f0;
+  }
+  .modal-section ul { padding-left: 18px; margin: 6px 0 0 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Battery Safety Engineer</h1>
+    <span class="badge">Note 7 Thermal Runaway Lab</span>
+  </div>
+  <div class="top-actions">
+    <select id="modeSelect" title="Select Sandbox or Mission">
+      <option value="sandbox">Mode: Free Sandbox</option>
+      <option value="m1">Challenge 1: Peak Load Heatwave</option>
+      <option value="m2">Challenge 2: Last-Second Near-Miss Vent</option>
+      <option value="m3">Challenge 3: Fast-Charge Tolerance Test</option>
+    </select>
+    <button id="eduModalBtn" class="active">Why Did the Note 7 Explode?</button>
+    <button id="soundBtn">Sound: ON</button>
+    <button id="fullscreenBtn">Fullscreen</button>
+    <button id="resetBtn" class="danger-btn">Reset Lab</button>
+  </div>
+</header>
+
+<div class="main-grid" id="appRoot">
+  <div class="stage-wrap">
+    <div class="canvas-card">
+      <div class="mission-hud" id="missionHud"></div>
+      <canvas id="simCanvas" width="1100" height="580"></canvas>
+      <div class="hud-bar">
+        <div class="telemetry-pills">
+          <div class="pill"><span>CPU:</span><strong id="cpuTempOut">32.0°C</strong></div>
+          <div class="pill"><span>Battery:</span><strong id="batTempOut">29.5°C</strong></div>
+          <div class="pill"><span>Pouch Pressure:</span><strong id="pressOut">101 kPa</strong></div>
+          <div class="pill"><span>Cell Voltage:</span><strong id="voltOut">4.18 V</strong></div>
+          <div class="pill"><span>Status:</span><strong id="statusOut" style="color:var(--safe)">NOMINAL</strong></div>
+        </div>
+        <div style="font-size:0.78rem;color:var(--muted)">Tip: Drag the USB-C plug into the bottom port</div>
+      </div>
+    </div>
+
+    <div class="timeline-bar">
+      <button id="playPauseBtn">Pause</button>
+      <span style="font-size:0.8rem;color:var(--muted);white-space:nowrap;">History Scrubber:</span>
+      <input type="range" id="timelineSlider" min="0" max="0" value="0">
+      <span id="timeLabel" style="font-size:0.8rem;font-variant-numeric:tabular-nums;min-width:52px;text-align:right;">0.0s</span>
+    </div>
+
+    <div class="graph-card">
+      <div class="graph-header">
+        <span>Live Telemetry (Red: Battery Temp | Amber: CPU Temp | Cyan: Pouch Swell %)</span>
+        <span>0°C — 180°C Scale</span>
+      </div>
+      <canvas id="graphCanvas" width="1000" height="120"></canvas>
+    </div>
+  </div>
+
+  <div class="controls-col">
+    <div class="control-box">
+      <h3>Workload &amp; Environment</h3>
+      <div class="slider-row">
+        <div class="slider-label"><span>CPU Stress Load</span><strong id="cpuLoadVal">25%</strong></div>
+        <input type="range" id="cpuLoadSlider" min="0" max="100" value="25">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>Ambient Room Temp</span><strong id="ambTempVal">24°C</strong></div>
+        <input type="range" id="ambTempSlider" min="15" max="50" value="24">
+      </div>
+      <div class="btn-grid">
+        <button id="cableToggleBtn">Plug USB-C Cable</button>
+        <button id="fanBtn">Cooling Fan: OFF</button>
+        <button id="slowMoBtn">Slow-Mo: OFF</button>
+        <button id="thermalBtn">IR Thermal: OFF</button>
+      </div>
+    </div>
+
+    <div class="control-box">
+      <h3>Hardware &amp; Inspection</h3>
+      <div class="btn-grid">
+        <button id="toleranceBtn" class="active">Tight Pouch (2016)</button>
+        <button id="xrayBtn">Side View: Solid</button>
+        <button id="pulseTestBtn">IR Pulse Check</button>
+        <button id="pinchFaultBtn" class="danger-btn">Inject Corner Pinch</button>
+      </div>
+      <div class="diag-readout" id="diagBox">
+        Cell Design: <strong>Original Tight Tolerance</strong>. Minimal corner clearance increases separator pinch stress when pouch expands.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Mission Briefing / Result Modal -->
+<div class="modal-backdrop" id="missionModal">
+  <div class="modal-card">
+    <div class="modal-top">
+      <h2 id="missionTitle">Mission Briefing</h2>
+    </div>
+    <div class="modal-section">
+      <h4>Scenario Objective</h4>
+      <p id="missionDesc"></p>
+    </div>
+    <div class="modal-section">
+      <h4>Pass / Fail Parameters</h4>
+      <ul id="missionRules"></ul>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
+      <button id="missionCancelBtn">Return to Sandbox</button>
+      <button id="missionStartBtn" class="primary-btn">Start Mission</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pop-Open Educational Explanation Modal -->
+<div class="modal-backdrop" id="eduModal">
+  <div class="modal-card">
+    <div class="modal-top">
+      <h2>Engineering Breakdown: Why Did the Note 7 Fail?</h2>
+      <button id="closeEduBtn">Close</button>
+    </div>
+    <div class="modal-section">
+      <h4>1. What Happens During Lithium-Ion Thermal Runaway?</h4>
+      <p>A lithium-ion battery stores energy between a positive cathode and a negative anode kept apart by a microscopic polymer <strong>separator</strong> soaked in flammable liquid electrolyte.</p>
+      <ul>
+        <li><strong>Internal Short Circuit:</strong> If the separator is pinched, punctured, or melted, the electrodes touch directly and dump stored electrical energy as intense localized heat.</li>
+        <li><strong>Electrolyte Breakdown &amp; Gas Swelling:</strong> Above ~90–110°C, the electrolyte vaporizes into pressurized flammable gases, swelling the foil pouch and lifting the phone screen out of its frame.</li>
+        <li><strong>Self-Sustaining Chain Reaction:</strong> Beyond ~135–150°C, the cathode breaks down and releases oxygen, feeding rapid venting, thick smoke, and jet flames even without external air.</li>
+      </ul>
+    </div>
+    <div class="modal-section">
+      <h4>2. Defect A — Original Batteries (Pouch Corner Pinching)</h4>
+      <p>In Samsung's first production batch, the outer battery pouch was slightly too small for the internal jelly-roll electrode stack. Electrodes in the upper-right corner were compressed and bent, weakening the separator until normal expansion caused internal short circuits.</p>
+    </div>
+    <div class="modal-section">
+      <h4>3. Defect B — Replacement Batteries (Welding Burrs &amp; Missing Tape)</h4>
+      <p>During the rushed replacement program, a second supplier had ultrasonic welding defects that left sharp copper/aluminum burrs (up to 80 microns tall) on the positive tab, alongside missing insulation tape. Under normal thermal expansion, those sharp burrs punctured straight through the separator.</p>
+    </div>
+    <div class="modal-section">
+      <h4>4. Why Unplugging &amp; Lowering CPU Load Helps</h4>
+      <p>High CPU workloads generate waste heat through the motherboard directly adjacent to the battery bay, while fast charging pushes high current through internal cell resistance (<em>I²R</em> heating). Cutting load to 0% and unplugging removes external heat sources—allowing a cell right on the edge to vent smoke without crossing into full rupture.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('simCanvas');
+  const ctx = canvas.getContext('2d');
+  const gCanvas = document.getElementById('graphCanvas');
+  const gCtx = gCanvas.getContext('2d');
+
+  let audioCtx = null;
+  let soundEnabled = true;
+  let lastBeepTime = 0;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playWarningBeep(high) {
+    if (!soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = high ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(high ? 980 : 720, now);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  function playExplosionSound() {
+    if (!soundEnabled) return;
+    ensureAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const bufferSize = audioCtx.sampleRate * 1.4;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.35));
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(650, now);
+    filter.frequency.exponentialRampToValueAtTime(75, now + 1.2);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.35);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start(now);
+  }
+
+  let state = {
+    time: 0,
+    paused: false,
+    cpuLoad: 25,
+    ambientTemp: 24,
+    cpuTemp: 32,
+    batTemp: 29.5,
+    swell: 0,
+    pressure: 101,
+    voltage: 4.18,
+    internalRes: 42,
+    plugged: false,
+    fanOn: false,
+    slowMo: false,
+    irMode: false,
+    tightTolerance: true,
+    xrayMode: false,
+    shortInjected: false,
+    nearMissSmoke: false,
+    exploded: false,
+    explodeProgress: 0
+  };
+
+  let history = [];
+  let particles = [];
+  let cable = { x: 260, y: 525, dragging: false };
+  const portTarget = { x: 260, y: 452 };
+
+  const missions = {
+    m1: {
+      title: "Challenge 1: Peak Load Heatwave",
+      desc: "Run the processor at 85%+ CPU stress inside a hot 40°C environment for 20 seconds without letting the battery swell past 45% or enter thermal runaway.",
+      rules: [
+        "Keep CPU Load at or above 85% for the full 20-second test.",
+        "Use active cooling and keep the USB-C charger unplugged to control heat.",
+        "Fail condition: Battery swelling exceeds 45% or device ruptures."
+      ],
+      setup() {
+        resetState(false);
+        state.cpuLoad = 90;
+        state.ambientTemp = 40;
+        state.cpuTemp = 54;
+        state.batTemp = 44;
+        syncUI();
+      },
+      duration: 20,
+      check() {
+        if (state.exploded || state.swell > 45) return { done: true, win: false, reason: "Battery swelled past 45% safety limit!" };
+        if (state.cpuLoad < 85) return { done: true, win: false, reason: "CPU load dropped below required 85% benchmark!" };
+        if (state.time >= 20) return { done: true, win: true, reason: "Passed 20s thermal endurance benchmark!" };
+        return { done: false };
+      }
+    },
+    m2: {
+      title: "Challenge 2: Last-Second Near-Miss Vent",
+      desc: "Push the battery right to the brink of thermal runaway (above 118°C), then immediately cut CPU load to 0% and unplug the charger so it vents heavy smoke without exploding.",
+      rules: [
+        "Reach at least 118°C battery temperature to trigger critical smoke venting.",
+        "Cut CPU load to 0% and unplug the cable before 142°C rupture threshold.",
+        "Cool the battery back down below 95°C intact to win."
+      ],
+      setup() {
+        resetState(false);
+        state.cpuLoad = 100;
+        state.ambientTemp = 36;
+        state.batTemp = 92;
+        state.cpuTemp = 104;
+        state.plugged = true;
+        cable.x = portTarget.x;
+        cable.y = portTarget.y;
+        syncUI();
+      },
+      duration: 45,
+      reachedBrink: false,
+      check() {
+        if (state.exploded) return { done: true, win: false, reason: "Cell crossed 142°C and ruptured!" };
+        if (state.batTemp >= 118) this.reachedBrink = true;
+        if (this.reachedBrink && state.batTemp <= 95 && !state.plugged && state.cpuLoad === 0) {
+          return { done: true, win: true, reason: "Saved! Cell vented smoke at the brink without rupturing." };
+        }
+        return { done: false };
+      }
+    },
+    m3: {
+      title: "Challenge 3: Fast-Charge Tolerance Test",
+      desc: "Keep the USB-C charger plugged in for 18 seconds while managing workload and cooling on a tight-tolerance cell.",
+      rules: [
+        "Keep the USB-C charging cable connected the entire 18 seconds.",
+        "Prevent battery temperature from exceeding 85°C.",
+        "Fail condition: Unplugging early or exceeding 85°C."
+      ],
+      setup() {
+        resetState(false);
+        state.plugged = true;
+        cable.x = portTarget.x;
+        cable.y = portTarget.y;
+        state.cpuLoad = 60;
+        state.ambientTemp = 30;
+        syncUI();
+      },
+      duration: 18,
+      check() {
+        if (!state.plugged) return { done: true, win: false, reason: "Charging cable was disconnected early!" };
+        if (state.exploded || state.batTemp > 85) return { done: true, win: false, reason: "Battery exceeded 85°C thermal certification limit!" };
+        if (state.time >= 18) return { done: true, win: true, reason: "Passed 18s fast-charge thermal certification!" };
+        return { done: false };
+      }
+    }
+  };
+
+  let activeMissionKey = 'sandbox';
+  let missionFinished = false;
+
+  function resetState(toSandbox = false) {
+    if (toSandbox) activeMissionKey = 'sandbox';
+    missionFinished = false;
+    state = {
+      time: 0,
+      paused: false,
+      cpuLoad: 25,
+      ambientTemp: 24,
+      cpuTemp: 32,
+      batTemp: 29.5,
+      swell: 0,
+      pressure: 101,
+      voltage: 4.18,
+      internalRes: 42,
+      plugged: false,
+      fanOn: false,
+      slowMo: false,
+      irMode: false,
+      tightTolerance: true,
+      xrayMode: false,
+      shortInjected: false,
+      nearMissSmoke: false,
+      exploded: false,
+      explodeProgress: 0
+    };
+    history = [];
+    particles = [];
+    cable.x = 260;
+    cable.y = 530;
+    cable.dragging = false;
+    if (missions.m2) missions.m2.reachedBrink = false;
+    syncUI();
+    recordSnapshot();
+  }
+
+  function recordSnapshot() {
+    history.push({ ...state });
+    if (history.length > 600) history.shift();
+    const slider = document.getElementById('timelineSlider');
+    slider.max = Math.max(0, history.length - 1);
+    slider.value = slider.max;
+    document.getElementById('timeLabel').textContent = state.time.toFixed(1) + 's';
+  }
+
+  function syncUI() {
+    document.getElementById('cpuLoadSlider').value = state.cpuLoad;
+    document.getElementById('cpuLoadVal').textContent = state.cpuLoad + '%';
+    document.getElementById('ambTempSlider').value = state.ambientTemp;
+    document.getElementById('ambTempVal').textContent = state.ambientTemp + '°C';
+    document.getElementById('cableToggleBtn').textContent = state.plugged ? 'Unplug USB-C' : 'Plug USB-C Cable';
+    document.getElementById('cableToggleBtn').classList.toggle('active', state.plugged);
+    document.getElementById('fanBtn').textContent = state.fanOn ? 'Cooling Fan: ON' : 'Cooling Fan: OFF';
+    document.getElementById('fanBtn').classList.toggle('active', state.fanOn);
+    document.getElementById('slowMoBtn').textContent = state.slowMo ? 'Slow-Mo: ON' : 'Slow-Mo: OFF';
+    document.getElementById('slowMoBtn').classList.toggle('active', state.slowMo);
+    document.getElementById('thermalBtn').textContent = state.irMode ? 'IR Thermal: ON' : 'IR Thermal: OFF';
+    document.getElementById('thermalBtn').classList.toggle('active', state.irMode);
+    document.getElementById('toleranceBtn').textContent = state.tightTolerance ? 'Tight Pouch (2016)' : 'Safe Margin Cell';
+    document.getElementById('toleranceBtn').classList.toggle('active', state.tightTolerance);
+    document.getElementById('xrayBtn').textContent = state.xrayMode ? 'Side View: X-Ray' : 'Side View: Solid';
+    document.getElementById('xrayBtn').classList.toggle('active', state.xrayMode);
+    document.getElementById('playPauseBtn').textContent = state.paused ? 'Play' : 'Pause';
+
+    const diag = document.getElementById('diagBox');
+    if (state.tightTolerance) {
+      diag.innerHTML = 'Cell Design: <strong>Original Tight Tolerance</strong>. Minimal corner clearance increases separator pinch stress when pouch expands.';
+    } else {
+      diag.innerHTML = 'Cell Design: <strong>Redesigned Safety Margin</strong>. Extra internal pouch clearance and reinforced separator resist thermal runaway.';
+    }
+  }
+
+  function spawnParticle(x, y, type) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+    const speed = type === 'flame' ? 1.8 + Math.random() * 3.5 : 0.7 + Math.random() * 1.8;
+    particles.push({
+      x: x + (Math.random() - 0.5) * 35,
+      y: y + (Math.random() - 0.5) * 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - (type === 'smoke' ? 0.6 : 0.2),
+      size: type === 'flame' ? 8 + Math.random() * 12 : 12 + Math.random() * 18,
+      alpha: type === 'flame' ? 0.92 : 0.65,
+      life: 1,
+      decay: type === 'flame' ? 0.035 + Math.random() * 0.02 : 0.008 + Math.random() * 0.008,
+      type
+    });
+  }
+
+  function stepPhysics(dt) {
+    if (state.paused) return;
+    const effDt = state.slowMo ? dt * 0.25 : dt;
+    state.time += effDt;
+
+    if (!state.exploded) {
+      const coolingFactor = state.fanOn ? 1.85 : 0.55;
+      const targetCpu = state.ambientTemp + (state.cpuLoad * 0.72) + (state.plugged ? 6 : 0);
+      state.cpuTemp += (targetCpu - state.cpuTemp) * effDt * (state.cpuLoad > 50 ? 0.42 : coolingFactor * 0.35);
+      if (state.fanOn) state.cpuTemp -= 7.5 * effDt;
+      state.cpuTemp = Math.max(state.ambientTemp, state.cpuTemp);
+
+      const chargeHeat = state.plugged ? (state.tightTolerance ? 2.4 : 1.3) : 0;
+      const cpuTransfer = (state.cpuTemp - state.batTemp) * 0.24;
+      const ambientCool = (state.ambientTemp - state.batTemp) * (state.fanOn ? 0.38 : 0.11);
+      let runawayHeat = 0;
+
+      const runawayThreshold = state.tightTolerance ? 96 : 118;
+      if (state.shortInjected) runawayHeat += state.tightTolerance ? 14 : 7;
+      if (state.batTemp > runawayThreshold) {
+        const excess = state.batTemp - runawayThreshold;
+        if (!state.plugged && state.cpuLoad === 0 && state.batTemp < 134) {
+          runawayHeat += excess * 0.12;
+        } else {
+          runawayHeat += excess * (state.tightTolerance ? 0.75 : 0.42);
+        }
+      }
+
+      state.batTemp += (chargeHeat + cpuTransfer + ambientCool + runawayHeat) * effDt;
+      state.batTemp = Math.max(state.ambientTemp, state.batTemp);
+
+      const swellStart = state.tightTolerance ? 58 : 76;
+      if (state.batTemp > swellStart) {
+        const rate = (state.batTemp - swellStart) * (state.tightTolerance ? 0.19 : 0.11);
+        state.swell = Math.min(105, state.swell + rate * effDt);
+      } else if (state.swell > 0) {
+        state.swell = Math.max(0, state.swell - 0.35 * effDt);
+      }
+
+      state.pressure = Math.round(101 + state.swell * 3.4);
+      state.internalRes = Math.round(42 + Math.max(0, state.batTemp - 30) * 1.4 + (state.shortInjected ? 55 : 0));
+      state.voltage = Math.max(2.6, 4.18 - (state.cpuLoad * 0.0025) - (state.swell * 0.008));
+
+      state.nearMissSmoke = (state.batTemp >= 108 && state.batTemp < 142);
+
+      if (state.batTemp >= 88 && state.time - lastBeepTime > (state.batTemp > 115 ? 0.45 : 1.1)) {
+        lastBeepTime = state.time;
+        playWarningBeep(state.batTemp > 115);
+      }
+
+      if (state.nearMissSmoke && Math.random() < 0.65) {
+        spawnParticle(260, 290, 'smoke');
+        spawnParticle(790, 290, 'smoke');
+      }
+
+      if (state.batTemp >= 142 || state.swell >= 100) {
+        state.exploded = true;
+        state.plugged = false;
+        cable.y = 530;
+        playExplosionSound();
+        for (let i = 0; i < 65; i++) spawnParticle(260, 290, i % 2 === 0 ? 'flame' : 'smoke');
+        for (let i = 0; i < 45; i++) spawnParticle(790, 290, i % 2 === 0 ? 'flame' : 'smoke');
+      }
+    } else {
+      state.explodeProgress = Math.min(1, state.explodeProgress + effDt * 1.4);
+      if (Math.random() < 0.7) spawnParticle(260, 290, 'smoke');
+      if (Math.random() < 0.25) spawnParticle(260, 295, 'flame');
+      if (Math.random() < 0.5) spawnParticle(790, 290, 'smoke');
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * (state.slowMo ? 0.35 : 1);
+      p.y += p.vy * (state.slowMo ? 0.35 : 1);
+      p.size += (p.type === 'smoke' ? 0.35 : -0.15);
+      p.life -= p.decay * (state.slowMo ? 0.35 : 1);
+      if (p.life <= 0 || p.size <= 1) particles.splice(i, 1);
+    }
+
+    if (activeMissionKey !== 'sandbox' && !missionFinished && missions[activeMissionKey]) {
+      const res = missions[activeMissionKey].check(effDt);
+      if (res.done) {
+        missionFinished = true;
+        state.paused = true;
+        showMissionResult(res.win, res.reason);
+      } else {
+        const hud = document.getElementById('missionHud');
+        const rem = Math.max(0, missions[activeMissionKey].duration - state.time).toFixed(1);
+        hud.style.display = 'block';
+        hud.innerHTML = `<strong>${missions[activeMissionKey].title}</strong> — Time: ${rem}s`;
+      }
+    }
+  }
+
+  function showMissionResult(win, reason) {
+    const modal = document.getElementById('missionModal');
+    document.getElementById('missionTitle').textContent = win ? 'Mission Passed!' : 'Mission Failed';
+    document.getElementById('missionDesc').textContent = reason;
+    document.getElementById('missionRules').innerHTML = `<li>Peak Battery Temp: ${state.batTemp.toFixed(1)}°C</li><li>Peak Pouch Swell: ${state.swell.toFixed(0)}%</li>`;
+    document.getElementById('missionStartBtn').textContent = 'Retry Mission';
+    modal.classList.add('open');
+  }
+
+  function drawRoundedRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < canvas.width; x += 36) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += 36) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+
+    ctx.fillStyle = '#8fa3bf';
+    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('INTERNAL PCB & BATTERY CUTAWAY', 260, 42);
+    ctx.fillText(state.xrayMode ? 'SIDE PROFILE (X-RAY VIEW)' : 'SIDE PROFILE (DISPLAY LIFT & WARNINGS)', 790, 42);
+
+    const exp = state.explodeProgress;
+    const shake = state.exploded && exp < 0.5 ? (Math.random() - 0.5) * 10 : 0;
+    ctx.save();
+    ctx.translate(260 + shake, 260);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 4;
+    drawRoundedRect(ctx, -115, -195, 230, 390, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0c1320';
+    drawRoundedRect(ctx, -103, -183, 206, 366, 18);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(-exp * 28, -exp * 32);
+    ctx.rotate(-exp * 0.14);
+    ctx.fillStyle = '#0f3d2e';
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 1.5;
+    drawRoundedRect(ctx, -95, -174, 190, 92, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+    ctx.lineWidth = 1;
+    for (let i = -80; i <= 80; i += 14) {
+      ctx.beginPath();
+      ctx.moveTo(i, -168);
+      ctx.lineTo(i + 8, -135);
+      ctx.lineTo(i, -90);
+      ctx.stroke();
+    }
+
+    const cpuGlow = Math.min(1, Math.max(0, (state.cpuTemp - 35) / 85));
+    ctx.fillStyle = `rgb(${45 + cpuGlow * 200}, ${55 - cpuGlow * 25}, ${72 - cpuGlow * 45})`;
+    drawRoundedRect(ctx, -68, -155, 58, 48, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.strokeRect(-68, -155, 58, 48);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('CPU/SoC', -39, -128);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(28, -162, 42, 42);
+    ctx.beginPath(); ctx.arc(49, -141, 13, 0, Math.PI * 2); ctx.fillStyle = '#090d16'; ctx.fill();
+    ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(-15, -96, 18, 22);
+    ctx.fillRect(22, -96, 14, 22);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(exp * 18, exp * 26);
+    ctx.fillStyle = '#0f3d2e';
+    drawRoundedRect(ctx, -95, 128, 190, 46, 6);
+    ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-18, 165, 36, 18);
+    ctx.restore();
+
+    const swellScale = 1 + (state.swell / 100) * 0.16 + exp * 0.25;
+    ctx.save();
+    ctx.scale(swellScale, swellScale);
+    const heatRatio = Math.min(1, Math.max(0, (state.batTemp - 35) / 105));
+    const grad = ctx.createLinearGradient(-75, -70, 75, 115);
+    grad.addColorStop(0, `rgb(${45 + heatRatio * 195}, ${55 - heatRatio * 20}, ${68 - heatRatio * 40})`);
+    grad.addColorStop(1, `rgb(${30 + heatRatio * 170}, ${38 - heatRatio * 15}, ${48 - heatRatio * 30})`);
+    ctx.fillStyle = grad;
+    drawRoundedRect(ctx, -78, -72, 156, 186, 10);
+    ctx.fill();
+    ctx.strokeStyle = heatRatio > 0.65 ? '#ef4444' : '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillText('Li-Ion 3500 mAh', 0, 5);
+    ctx.font = '11px monospace';
+    ctx.fillText(`${state.batTemp.toFixed(1)}°C | ${state.swell.toFixed(0)}% Swell`, 0, 26);
+    if (state.tightTolerance) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '10px sans-serif';
+      ctx.fillText('Tight Corner Clearance', 0, 48);
+    }
+
+    if (state.exploded || state.nearMissSmoke) {
+      ctx.fillStyle = 'rgba(10, 10, 12, 0.82)';
+      ctx.beginPath();
+      ctx.ellipse(24, -22, 34 + exp * 25, 44 + exp * 25, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (state.irMode) {
+      const irGrad = ctx.createRadialGradient(0, -30, 12, 0, 0, 185);
+      irGrad.addColorStop(0, `rgba(255, 60, 0, ${0.25 + heatRatio * 0.55})`);
+      irGrad.addColorStop(0.55, `rgba(255, 200, 0, ${0.15 + heatRatio * 0.35})`);
+      irGrad.addColorStop(1, 'rgba(30, 64, 175, 0.25)');
+      ctx.fillStyle = irGrad;
+      drawRoundedRect(ctx, -103, -183, 206, 366, 18);
+      ctx.fill();
+    }
+
+    ctx.restore();
+
+    if (state.plugged) {
+      cable.x = portTarget.x;
+      cable.y = portTarget.y;
+    }
+    ctx.strokeStyle = state.plugged ? '#38bdf8' : '#64748b';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(cable.x, cable.y + 24);
+    ctx.quadraticCurveTo(cable.x, 575, cable.x + 65, 580);
+    ctx.stroke();
+
+    ctx.fillStyle = state.plugged ? '#38bdf8' : '#cbd5e1';
+    drawRoundedRect(ctx, cable.x - 14, cable.y, 28, 30, 4);
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(cable.x - 8, cable.y - 10, 16, 10);
+
+    ctx.save();
+    ctx.translate(790, 265);
+
+    ctx.fillStyle = state.xrayMode ? 'rgba(30, 41, 59, 0.45)' : '#1e293b';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, -26, -185, 34, 370, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    const pouchBulge = (state.swell / 100) * 34 + exp * 28;
+    ctx.fillStyle = state.batTemp > 95 ? '#ef4444' : '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(-12, -80);
+    ctx.quadraticCurveTo(14 + pouchBulge * 1.45, 15, -12, 110);
+    ctx.closePath();
+    ctx.fill();
+
+    if (state.xrayMode) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '11px monospace';
+      ctx.fillText(`Internal Bulge: +${(pouchBulge * 0.18).toFixed(1)} mm`, 85, 15);
+    }
+
+    const screenLift = pouchBulge * 0.95 + exp * 48;
+    ctx.save();
+    ctx.translate(10 + screenLift, 0);
+    ctx.rotate(exp * 0.24 + (pouchBulge * 0.002));
+    ctx.fillStyle = state.xrayMode ? 'rgba(56, 189, 248, 0.25)' : '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    drawRoundedRect(ctx, 0, -182, 12, 364, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    if (state.swell > 55 || state.exploded) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(6, -30); ctx.lineTo(12, 5); ctx.lineTo(2, 42); ctx.lineTo(11, 85);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    if (state.batTemp >= 65) {
+      const crit = state.batTemp >= 105;
+      ctx.fillStyle = crit ? 'rgba(127, 29, 29, 0.92)' : 'rgba(120, 53, 15, 0.92)';
+      ctx.strokeStyle = crit ? '#ef4444' : '#f59e0b';
+      ctx.lineWidth = 2;
+      drawRoundedRect(ctx, 68, -110, 215, 76, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(crit ? 'CRITICAL THERMAL WARNING' : 'DEVICE OVERHEATING', 82, -84);
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(crit ? 'Battery venting imminent! Unplug now.' : 'Display adhesive lifting from gas pressure.', 82, -62);
+      ctx.textAlign = 'center';
+    }
+
+    ctx.restore();
+
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life * p.alpha);
+      if (p.type === 'flame') {
+        const fGrad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.size);
+        fGrad.addColorStop(0, '#fff7ed');
+        fGrad.addColorStop(0.45, '#f97316');
+        fGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        ctx.fillStyle = fGrad;
+      } else {
+        ctx.fillStyle = '#64748b';
+      }
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    document.getElementById('cpuTempOut').textContent = state.cpuTemp.toFixed(1) + '°C';
+    document.getElementById('batTempOut').textContent = state.batTemp.toFixed(1) + '°C';
+    document.getElementById('pressOut').textContent = state.pressure + ' kPa';
+    document.getElementById('voltOut').textContent = state.voltage.toFixed(2) + ' V';
+
+    const stOut = document.getElementById('statusOut');
+    if (state.exploded) {
+      stOut.textContent = 'RUPTURED';
+      stOut.style.color = 'var(--danger)';
+    } else if (state.nearMissSmoke) {
+      stOut.textContent = 'VENTING SMOKE';
+      stOut.style.color = 'var(--warn)';
+    } else if (state.batTemp >= 70) {
+      stOut.textContent = 'ELEVATED';
+      stOut.style.color = 'var(--warn)';
+    } else {
+      stOut.textContent = 'NOMINAL';
+      stOut.style.color = 'var(--safe)';
+    }
+
+    renderGraph();
+  }
+
+  function renderGraph() {
+    gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+    if (history.length < 2) return;
+    const drawSeries = (key, color) => {
+      gCtx.strokeStyle = color;
+      gCtx.lineWidth = 2;
+      gCtx.beginPath();
+      history.forEach((pt, idx) => {
+        const x = (idx / Math.max(1, history.length - 1)) * gCanvas.width;
+        const val = Math.min(180, Math.max(0, pt[key]));
+        const y = gCanvas.height - (val / 180) * gCanvas.height;
+        if (idx === 0) gCtx.moveTo(x, y);
+        else gCtx.lineTo(x, y);
+      });
+      gCtx.stroke();
+    };
+    drawSeries('batTemp', '#ef4444');
+    drawSeries('cpuTemp', '#f59e0b');
+    drawSeries('swell', '#38bdf8');
+  }
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    const pos = getCanvasCoords(e);
+    if (Math.hypot(pos.x - cable.x, pos.y - (cable.y + 15)) < 45) {
+      cable.dragging = true;
+      state.plugged = false;
+      syncUI();
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!cable.dragging) return;
+    const pos = getCanvasCoords(e);
+    cable.x = Math.max(80, Math.min(440, pos.x));
+    cable.y = Math.max(445, Math.min(545, pos.y));
+    if (Math.hypot(cable.x - portTarget.x, cable.y - portTarget.y) < 28 && !state.exploded) {
+      state.plugged = true;
+      cable.dragging = false;
+      syncUI();
+    }
+  });
+
+  window.addEventListener('pointerup', () => { cable.dragging = false; });
+
+  document.getElementById('cpuLoadSlider').addEventListener('input', (e) => {
+    state.cpuLoad = Number(e.target.value);
+    document.getElementById('cpuLoadVal').textContent = state.cpuLoad + '%';
+  });
+  document.getElementById('ambTempSlider').addEventListener('input', (e) => {
+    state.ambientTemp = Number(e.target.value);
+    document.getElementById('ambTempVal').textContent = state.ambientTemp + '°C';
+  });
+  document.getElementById('cableToggleBtn').addEventListener('click', () => {
+    if (state.exploded) return;
+    state.plugged = !state.plugged;
+    if (!state.plugged) cable.y = 530;
+    syncUI();
+  });
+  document.getElementById('fanBtn').addEventListener('click', () => { state.fanOn = !state.fanOn; syncUI(); });
+  document.getElementById('slowMoBtn').addEventListener('click', () => { state.slowMo = !state.slowMo; syncUI(); });
+  document.getElementById('thermalBtn').addEventListener('click', () => { state.irMode = !state.irMode; syncUI(); });
+  document.getElementById('toleranceBtn').addEventListener('click', () => { state.tightTolerance = !state.tightTolerance; syncUI(); });
+  document.getElementById('xrayBtn').addEventListener('click', () => { state.xrayMode = !state.xrayMode; syncUI(); });
+  document.getElementById('pinchFaultBtn').addEventListener('click', () => {
+    state.shortInjected = true;
+    document.getElementById('diagBox').innerHTML = '<strong style="color:#ef4444">ALERT:</strong> Localized separator pinch fault injected! Internal resistance spiking.';
+  });
+  document.getElementById('pulseTestBtn').addEventListener('click', () => {
+    document.getElementById('diagBox').innerHTML = `<strong>IR Pulse Result:</strong> ${state.internalRes} mΩ | Open-Circuit Voltage: ${state.voltage.toFixed(2)} V`;
+  });
+
+  document.getElementById('playPauseBtn').addEventListener('click', () => {
+    state.paused = !state.paused;
+    syncUI();
+  });
+
+  document.getElementById('timelineSlider').addEventListener('input', (e) => {
+    const idx = Number(e.target.value);
+    if (history[idx]) {
+      state = { ...history[idx], paused: true };
+      history = history.slice(0, idx + 1);
+      syncUI();
+      document.getElementById('timeLabel').textContent = state.time.toFixed(1) + 's';
+    }
+  });
+
+  document.getElementById('soundBtn').addEventListener('click', (e) => {
+    soundEnabled = !soundEnabled;
+    e.target.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+  });
+
+  document.getElementById('fullscreenBtn').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    if (activeMissionKey === 'sandbox') {
+      document.getElementById('missionHud').style.display = 'none';
+      resetState(true);
+    } else {
+      openMissionBriefing(activeMissionKey);
+    }
+  });
+
+  function openMissionBriefing(key) {
+    const m = missions[key];
+    if (!m) return;
+    m.setup();
+    state.paused = true;
+    syncUI();
+    document.getElementById('missionTitle').textContent = m.title;
+    document.getElementById('missionDesc').textContent = m.desc;
+    document.getElementById('missionRules').innerHTML = m.rules.map(r => `<li>${r}</li>`).join('');
+    document.getElementById('missionStartBtn').textContent = 'Start Mission';
+    document.getElementById('missionModal').classList.add('open');
+  }
+
+  document.getElementById('modeSelect').addEventListener('change', (e) => {
+    activeMissionKey = e.target.value;
+    if (activeMissionKey === 'sandbox') {
+      document.getElementById('missionHud').style.display = 'none';
+      resetState(true);
+    } else {
+      openMissionBriefing(activeMissionKey);
+    }
+  });
+
+  document.getElementById('missionStartBtn').addEventListener('click', () => {
+    if (missionFinished) missions[activeMissionKey].setup();
+    missionFinished = false;
+    state.paused = false;
+    syncUI();
+    document.getElementById('missionModal').classList.remove('open');
+  });
+
+  document.getElementById('missionCancelBtn').addEventListener('click', () => {
+    document.getElementById('missionModal').classList.remove('open');
+    document.getElementById('modeSelect').value = 'sandbox';
+    document.getElementById('missionHud').style.display = 'none';
+    resetState(true);
+  });
+
+  const eduModal = document.getElementById('eduModal');
+  document.getElementById('eduModalBtn').addEventListener('click', () => {
+    state.paused = true;
+    syncUI();
+    eduModal.classList.add('open');
+  });
+  document.getElementById('closeEduBtn').addEventListener('click', () => {
+    eduModal.classList.remove('open');
+  });
+  eduModal.addEventListener('click', (e) => {
+    if (e.target === eduModal) eduModal.classList.remove('open');
+  });
+
+  let lastFrame = performance.now();
+  let snapAccum = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    stepPhysics(dt);
+    if (!state.paused) {
+      snapAccum += dt;
+      if (snapAccum >= 0.15) {
+        snapAccum = 0;
+        recordSnapshot();
+      }
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resetState(true);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
